@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Drive Upload</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&display=swap');
+
+:root {
+  --bg:           #0d0d0d;
+  --surface:      #141414;
+  --border:       #252525;
+  --border-hi:    #484848;
+  --text:         #e2e2e2;
+  --muted:        #5a5a5a;
+  --dim:          #333;
+  --accent:       #b8a88a;
+  --accent-glow:  rgba(184,168,138,.10);
+  --ok:           #6e9e7a;
+  --ng:           #b87070;
+  --r:            2px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 20px;
+}
+
+/* dot-grid background */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: radial-gradient(circle, rgba(184,168,138,.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+  pointer-events: none;
+}
+
+.wrap {
+  position: relative;
+  width: 100%;
+  max-width: 540px;
+}
+
+/* ── Header ── */
+.hd { margin-bottom: 44px; }
+.hd h1 {
+  font-family: 'Cormorant Garamond', serif;
+  font-weight: 300;
+  font-size: 30px;
+  letter-spacing: .05em;
+  margin-bottom: 4px;
+}
+.hd p {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+/* ── Step bar ── */
+.steps {
+  display: flex;
+  border: 1px solid var(--border);
+  margin-bottom: 32px;
+  overflow: hidden;
+  border-radius: var(--r);
+}
+.step {
+  flex: 1;
+  padding: 9px 12px;
+  font-size: 9px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--dim);
+  border-right: 1px solid var(--border);
+  display: flex; align-items: center; gap: 7px;
+  transition: background .25s, color .25s;
+}
+.step:last-child { border-right: none; }
+.step.active { color: var(--accent); background: var(--accent-glow); }
+.step.done   { color: var(--ok); }
+.step-n {
+  width: 16px; height: 16px;
+  border: 1px solid currentColor;
+  border-radius: 1px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 8px; flex-shrink: 0;
+}
+
+/* ── Panel ── */
+.panel { display: none; flex-direction: column; gap: 18px; }
+.panel.on { display: flex; animation: fadeUp .25s ease; }
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Field ── */
+.field label {
+  display: block;
+  font-size: 9px; letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 7px;
+}
+input[type="text"] {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  padding: 10px 13px;
+  outline: none;
+  border-radius: var(--r);
+  transition: border-color .2s;
+}
+input[type="text"]:focus { border-color: var(--border-hi); }
+input::placeholder { color: var(--dim); }
+.hint {
+  margin-top: 5px;
+  font-size: 9px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.hint code {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 1px 4px;
+  font-size: 9px;
+  border-radius: 1px;
+}
+
+/* ── Drop zone ── */
+.drop {
+  border: 1px dashed var(--border);
+  border-radius: var(--r);
+  padding: 52px 24px;
+  text-align: center;
+  cursor: pointer;
+  position: relative;
+  transition: border-color .2s, background .2s;
+}
+.drop:hover, .drop.over {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+}
+.drop input {
+  position: absolute; inset: 0;
+  opacity: 0; cursor: pointer; width: 100%; height: 100%;
+}
+.drop-icon { font-size: 26px; opacity: .35; margin-bottom: 10px; }
+.drop-main {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 17px; font-weight: 300;
+  color: var(--muted); margin-bottom: 4px;
+}
+.drop-sub { font-size: 9px; color: var(--dim); letter-spacing: .06em; }
+
+/* ── Preview grid ── */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+  gap: 6px;
+}
+.thumb {
+  position: relative;
+  aspect-ratio: 1;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  border-radius: var(--r);
+}
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb .lbl {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  background: rgba(0,0,0,.65);
+  font-size: 8px; padding: 3px 5px;
+  color: #888; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.thumb .rm {
+  position: absolute; top: 3px; right: 3px;
+  width: 16px; height: 16px;
+  background: rgba(0,0,0,.72); border: none;
+  color: #ccc; font-size: 9px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 1px; opacity: 0; transition: opacity .2s;
+}
+.thumb:hover .rm { opacity: 1; }
+
+/* ── Buttons ── */
+.btn-row { display: flex; gap: 8px; align-items: center; }
+
+button.pri {
+  background: var(--accent); color: #0d0d0d;
+  border: none; cursor: pointer;
+  font-family: 'DM Mono', monospace;
+  font-size: 10px; letter-spacing: .12em; text-transform: uppercase;
+  padding: 11px 26px; border-radius: var(--r);
+  transition: opacity .2s; font-weight: 500;
+}
+button.pri:hover { opacity: .82; }
+button.pri:disabled { opacity: .3; cursor: not-allowed; }
+
+button.sec {
+  background: none; color: var(--muted);
+  border: 1px solid var(--border); cursor: pointer;
+  font-family: 'DM Mono', monospace;
+  font-size: 10px; letter-spacing: .1em; text-transform: uppercase;
+  padding: 10px 18px; border-radius: var(--r);
+  transition: border-color .2s, color .2s;
+}
+button.sec:hover { border-color: var(--border-hi); color: var(--text); }
+
+/* ── Progress ── */
+.prog-list { display: flex; flex-direction: column; gap: 7px; }
+.prog-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 13px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--r); font-size: 11px;
+}
+.prog-item .fn {
+  flex: 1; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+  color: var(--muted);
+}
+.prog-item .st {
+  font-size: 9px; letter-spacing: .07em;
+  text-transform: uppercase; min-width: 56px; text-align: right;
+}
+.st.wait { color: var(--dim); }
+.st.go   { color: var(--accent); }
+.st.ok   { color: var(--ok); }
+.st.ng   { color: var(--ng); }
+
+/* ── Result box ── */
+.result {
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 28px 20px;
+  text-align: center;
+}
+.result .ri { font-size: 32px; margin-bottom: 10px; }
+.result .rt {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 22px; font-weight: 300; margin-bottom: 4px;
+}
+.result .rs { font-size: 10px; color: var(--muted); }
+.result a {
+  display: inline-flex; align-items: center; gap: 5px;
+  margin-top: 14px; color: var(--accent);
+  font-size: 10px; text-decoration: none;
+  letter-spacing: .08em;
+  border-bottom: 1px solid transparent;
+  transition: border-color .2s;
+}
+.result a:hover { border-bottom-color: var(--accent); }
+
+/* ── Toast ── */
+#toast {
+  position: fixed; bottom: 22px; right: 22px;
+  padding: 10px 16px; font-size: 10px;
+  border-radius: var(--r); font-family: 'DM Mono', monospace;
+  border: 1px solid; pointer-events: none;
+  opacity: 0; transform: translateY(6px);
+  transition: opacity .2s, transform .2s;
+  z-index: 99;
+}
+#toast.show { opacity: 1; transform: translateY(0); }
+#toast.ok   { background: rgba(110,158,122,.08); border-color: var(--ok);  color: var(--ok); }
+#toast.ng   { background: rgba(184,112,112,.08); border-color: var(--ng);  color: var(--ng); }
+
+/* ── Divider / separator ── */
+.sep { border: none; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <div class="hd">
+    <h1>Drive Upload</h1>
+    <p>GAS 経由で Google Drive へ画像を保存</p>
+  </div>
+
+  <!-- Steps -->
+  <div class="steps">
+    <div class="step done"   id="s1"><span class="step-n">✓</span>エンドポイント</div>
+    <div class="step active" id="s2"><span class="step-n">2</span>画像選択</div>
+    <div class="step"        id="s3"><span class="step-n">3</span>アップロード</div>
+  </div>
+
+  <!-- ── Panel 1: GAS URL (hidden — URL is hardcoded) ── -->
+  <div class="panel" id="p1">
+    <div class="field">
+      <label>GAS Web App URL</label>
+      <input type="text" id="gasUrl"
+             value="https://script.google.com/macros/s/AKfycbwePjObvc1PklL7x5vcZ6bofj-dTmyoo8uvkX5xAN26O6pDvIVzF64xf3ioeAAUvv-zSw/exec">
+    </div>
+    <div class="btn-row">
+      <button class="pri" onclick="toP2()">次へ →</button>
+    </div>
+  </div>
+
+  <!-- ── Panel 2: File select ── -->
+  <div class="panel" id="p2">
+    <div class="drop" id="drop">
+      <input type="file" id="fi" multiple accept="image/*" onchange="addFiles(this.files)">
+      <div class="drop-icon">⊕</div>
+      <p class="drop-main">画像をドロップ、またはクリックして選択</p>
+      <p class="drop-sub">JPEG · PNG · GIF · WEBP · HEIC</p>
+    </div>
+
+    <div class="grid" id="grid"></div>
+
+    <div class="btn-row">
+      <button class="sec" onclick="toP1()">← 戻る</button>
+      <button class="pri" id="upBtn" onclick="startUpload()" disabled>アップロード</button>
+    </div>
+  </div>
+
+  <!-- ── Panel 3: Progress / Result ── -->
+  <div class="panel" id="p3">
+    <div class="prog-list" id="progList"></div>
+    <div class="result"    id="resultBox" style="display:none"></div>
+    <div class="btn-row"   id="doneRow"   style="display:none">
+      <button class="sec" onclick="reset()">最初からやり直す</button>
+    </div>
+  </div>
+
+</div><!-- /.wrap -->
+
+<div id="toast"></div>
+
+<script>
+/* ── State ── */
+let files = [];
+
+// Start directly on panel 2 (GAS URL is hardcoded)
+window.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('p2').classList.add('on');
+});
+
+/* ── Drag & drop ── */
+const drop = document.getElementById('drop');
+drop.addEventListener('dragover',  e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', ()  => drop.classList.remove('over'));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); drop.classList.remove('over');
+  addFiles([...e.dataTransfer.files].filter(f => f.type.startsWith('image/')));
+});
+
+function addFiles(incoming) {
+  [...incoming].forEach(f => {
+    if (!files.some(x => x.name === f.name && x.size === f.size)) files.push(f);
+  });
+  renderGrid();
+}
+
+function renderGrid() {
+  const g = document.getElementById('grid');
+  g.innerHTML = '';
+  files.forEach((f, i) => {
+    const url  = URL.createObjectURL(f);
+    const div  = document.createElement('div');
+    div.className = 'thumb';
+    div.innerHTML = `
+      <img src="${url}" alt="${f.name}">
+      <span class="lbl">${f.name}</span>
+      <button class="rm" onclick="removeFile(${i})">✕</button>
+    `;
+    g.appendChild(div);
+  });
+  document.getElementById('upBtn').disabled = files.length === 0;
+}
+
+function removeFile(i) { files.splice(i, 1); renderGrid(); }
+
+/* ── Navigation ── */
+function toP1() { switchPanel(1); }
+
+function toP2() {
+  const url = document.getElementById('gasUrl').value.trim();
+  if (!url.startsWith('https://script.google.com')) {
+    toast('有効な GAS URL を入力してください', 'ng'); return;
+  }
+  switchPanel(2);
+}
+
+function switchPanel(n) {
+  [1,2,3].forEach(i => {
+    document.getElementById(`p${i}`).classList.toggle('on', i === n);
+    const s = document.getElementById(`s${i}`);
+    s.classList.remove('active','done');
+    if (i < n) s.classList.add('done');
+    if (i === n) s.classList.add('active');
+  });
+}
+
+/* ── Upload ── */
+async function startUpload() {
+  if (!files.length) return;
+  const gasUrl = document.getElementById('gasUrl').value.trim();
+
+  switchPanel(3);
+  const list = document.getElementById('progList');
+  list.innerHTML = '';
+
+  // Build progress rows
+  files.forEach((f, i) => {
+    const row = document.createElement('div');
+    row.className = 'prog-item';
+    row.innerHTML = `<span class="fn">${f.name}</span><span class="st wait" id="st${i}">待機中</span>`;
+    list.appendChild(row);
+  });
+
+  // Convert all files to base64
+  const payload = await Promise.all(files.map(async (f, i) => {
+    document.getElementById(`st${i}`).textContent = '変換中';
+    document.getElementById(`st${i}`).className = 'st go';
+    const b64 = await toBase64(f);
+    return { name: f.name, mimeType: f.type || 'application/octet-stream', data: b64 };
+  }));
+
+  // Mark all as uploading
+  files.forEach((_, i) => {
+    document.getElementById(`st${i}`).textContent = 'アップロード中';
+    document.getElementById(`st${i}`).className = 'st go';
+  });
+
+  // Single POST to GAS (batch)
+  let success = 0;
+  try {
+    const res  = await fetch(gasUrl, {
+      method: 'POST',
+      body:   JSON.stringify({ files: payload })
+    });
+    const data = await res.json();
+
+    if (data.success) {
+      success = data.results.length;
+      files.forEach((_, i) => {
+        document.getElementById(`st${i}`).textContent = '完了';
+        document.getElementById(`st${i}`).className = 'st ok';
+      });
+    } else {
+      throw new Error(data.error || '不明なエラー');
+    }
+  } catch (err) {
+    files.forEach((_, i) => {
+      document.getElementById(`st${i}`).textContent = 'エラー';
+      document.getElementById(`st${i}`).className = 'st ng';
+    });
+    showResult(0, files.length, null, err.message);
+    document.getElementById('doneRow').style.display = '';
+    return;
+  }
+
+  showResult(success, files.length, null);
+  document.getElementById('doneRow').style.display = '';
+}
+
+function showResult(ok, total, folderUrl, errMsg) {
+  const rb = document.getElementById('resultBox');
+  rb.style.display = '';
+  const allOk = ok === total && !errMsg;
+  rb.innerHTML = `
+    <div class="ri">${allOk ? '✓' : '△'}</div>
+    <p class="rt">${allOk ? 'アップロード完了' : 'エラーが発生しました'}</p>
+    <p class="rs">${errMsg ? errMsg : `${ok} / ${total} ファイルを Drive に保存しました`}</p>
+    ${folderUrl ? `<a href="${folderUrl}" target="_blank">Drive フォルダを開く →</a>` : ''}
+  `;
+}
+
+/* ── Helpers ── */
+function toBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload  = () => res(r.result.split(',')[1]);
+    r.onerror = () => rej(new Error('読み込み失敗'));
+    r.readAsDataURL(file);
+  });
+}
+
+function reset() {
+  files = [];
+  document.getElementById('grid').innerHTML = '';
+  document.getElementById('progList').innerHTML = '';
+  document.getElementById('resultBox').style.display = 'none';
+  document.getElementById('doneRow').style.display = 'none';
+  document.getElementById('upBtn').disabled = true;
+  document.getElementById('fi').value = '';
+  switchPanel(2);
+}
+
+let toastTimer;
+function toast(msg, type = 'ok') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = `show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 3000);
+}
+</script>
+</body>
+</html>
